@@ -1,0 +1,22 @@
+# Binaries, CUDA runtime & downloaded models (never commit large binaries)
+bin/
+models/
+kv_cache/
+.tmp/
+*.gguf
+*.part
+*.zip
+*.exe
+*.dll
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Local machine-specific generated profiles/benchmarks (keep examples if needed)
+hardware_profile.json
+profiles.json
+benchmarks/*.md
