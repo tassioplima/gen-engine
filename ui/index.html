@@ -127,6 +127,8 @@
   .btn.primary { background: #0284c7; border-color: #0284c7; color: #fff; }
   .btn.primary:hover { background: #0369a1; }
   .btn.success { background: #059669; border-color: #059669; color: #fff; }
+  .btn.running { background: rgba(16,185,129,.16); border-color: rgba(16,185,129,.45); color: #34d399; opacity: 1 !important; cursor: default; }
+  .btn.warn { background: #d97706; border-color: #d97706; color: #fff; }
   .btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
   .btn.sm { padding: 5px 10px; font-size: 12px; }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -305,8 +307,8 @@
           <button class="btn sm" onclick="applyPreset('eval')">🧪 Eval f16</button>
         </div>
         <div class="row" style="margin-bottom:14px;">
-          <button class="btn success" onclick="startEngine()">▶ Iniciar Engine</button>
-          <button class="btn danger" onclick="stopEngine()">■ Parar Engine</button>
+          <button id="btn-start" class="btn success" onclick="startEngine()">▶ Iniciar Engine</button>
+          <button id="btn-stop" class="btn danger" onclick="stopEngine()" disabled>■ Parar Engine</button>
           <button class="btn" onclick="refreshModels()">↻ Atualizar Modelos</button>
         </div>
         <label style="display:block;margin-bottom:6px;">Logs do llama-server (ao vivo)</label>
@@ -667,6 +669,22 @@ function drawChart(history) {
   ctx.stroke();
 }
 
+let syncedInitialConfig = false;
+
+function hydrateFormFromServer(cfg) {
+  if (!cfg || !cfg.model) return;
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.value = String(val); };
+  const setChk = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.checked = Boolean(val); };
+  setVal('sel-model', cfg.model);
+  setVal('sel-ctx', cfg.ctx);
+  setVal('sel-kv', cfg.kv_quant);
+  setVal('inp-port', cfg.port);
+  setVal('sel-draft', cfg.draft || '');
+  setChk('chk-deepseek', cfg.deepseek_mode);
+  setChk('chk-ssd', cfg.ssd_cache);
+  setChk('chk-kvram', cfg.kv_ram);
+}
+
 async function pollTelemetry() {
   try {
     const d = await api('/api/telemetry');
@@ -685,6 +703,11 @@ async function pollTelemetry() {
     const sp = document.getElementById('server-pill');
     sp.className = 'pill ' + (d.server.running ? 'ok' : '');
     sp.innerHTML = `<span class="dot"></span>${d.server.running ? 'Rodando: ' + (d.server.config.model || '') : 'Engine Offline'}`;
+    if (d.server.running && d.server.config && !syncedInitialConfig) {
+      hydrateFormFromServer(d.server.config);
+      syncedInitialConfig = true;
+    }
+    syncEngineButtons(d.server.running, d.server.config);
 
     document.getElementById('active-endpoint').textContent =
       d.server.openai_base_url ? `API: ${d.server.openai_base_url}` : 'API: inativa';
@@ -868,28 +891,102 @@ async function pullModel(repo, filename = null) {
   } catch (e) { alert(e.message); }
 }
 
+let engineTransitioning = false;
+let lastServerRunning = false;
+let lastServerConfig = null;
+
+function getFormConfig() {
+  return {
+    model: document.getElementById('sel-model').value,
+    port: parseInt(document.getElementById('inp-port').value || '8080', 10),
+    ctx: parseInt(document.getElementById('sel-ctx').value, 10),
+    kv_quant: document.getElementById('sel-kv').value,
+    kv_ram: document.getElementById('chk-kvram').checked,
+    ssd_cache: document.getElementById('chk-ssd').checked,
+    deepseek_mode: document.getElementById('chk-deepseek').checked,
+    draft: document.getElementById('sel-draft').value || null,
+  };
+}
+
+function isConfigDirty(cfg) {
+  if (!cfg) return false;
+  const f = getFormConfig();
+  return (
+    (f.model || '') !== (cfg.model || '') ||
+    f.port !== Number(cfg.port || 8080) ||
+    f.ctx !== Number(cfg.ctx || 16384) ||
+    f.kv_quant !== (cfg.kv_quant || 'q8_0') ||
+    Boolean(f.kv_ram) !== Boolean(cfg.kv_ram) ||
+    Boolean(f.ssd_cache) !== Boolean(cfg.ssd_cache) ||
+    Boolean(f.deepseek_mode) !== Boolean(cfg.deepseek_mode) ||
+    (f.draft || null) !== (cfg.draft || null)
+  );
+}
+
+function syncEngineButtons(running, cfg) {
+  lastServerRunning = running;
+  lastServerConfig = cfg;
+  const btnStart = document.getElementById('btn-start');
+  const btnStop = document.getElementById('btn-stop');
+  if (!btnStart || !btnStop) return;
+
+  if (engineTransitioning) {
+    btnStart.disabled = true;
+    btnStart.className = 'btn';
+    btnStart.textContent = '⏳ Aplicando...';
+    btnStop.disabled = true;
+    return;
+  }
+
+  if (!running) {
+    btnStart.disabled = false;
+    btnStart.className = 'btn success';
+    btnStart.textContent = '▶ Iniciar Engine';
+    btnStop.disabled = true;
+  } else if (isConfigDirty(cfg)) {
+    btnStart.disabled = false;
+    btnStart.className = 'btn warn';
+    btnStart.textContent = '↻ Aplicar & Reiniciar';
+    btnStop.disabled = false;
+  } else {
+    btnStart.disabled = true;
+    btnStart.className = 'btn running';
+    btnStart.textContent = '✓ Engine Rodando';
+    btnStop.disabled = false;
+  }
+}
+
 async function startEngine() {
-  const model = document.getElementById('sel-model').value;
-  if (!model) return alert('Selecione ou baixe um modelo primeiro.');
+  const cfg = getFormConfig();
+  if (!cfg.model) return alert('Selecione ou baixe um modelo primeiro.');
+  engineTransitioning = true;
+  syncEngineButtons(lastServerRunning, lastServerConfig);
   try {
-    await api('/api/server/start', {
+    const res = await api('/api/server/start', {
       method: 'POST',
-      body: JSON.stringify({
-        model,
-        port: parseInt(document.getElementById('inp-port').value || '8080', 10),
-        ctx: parseInt(document.getElementById('sel-ctx').value, 10),
-        kv_quant: document.getElementById('sel-kv').value,
-        kv_ram: document.getElementById('chk-kvram').checked,
-        ssd_cache: document.getElementById('chk-ssd').checked,
-        deepseek_mode: document.getElementById('chk-deepseek').checked,
-        draft: document.getElementById('sel-draft').value || null,
-      }),
+      body: JSON.stringify(cfg),
     });
-  } catch (e) { alert(e.message); }
+    lastServerRunning = true;
+    lastServerConfig = res.config || cfg;
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    engineTransitioning = false;
+    syncEngineButtons(lastServerRunning, lastServerConfig);
+  }
 }
 
 async function stopEngine() {
-  await api('/api/server/stop', { method: 'POST', body: '{}' });
+  engineTransitioning = true;
+  syncEngineButtons(lastServerRunning, lastServerConfig);
+  try {
+    await api('/api/server/stop', { method: 'POST', body: '{}' });
+    lastServerRunning = false;
+    lastServerConfig = null;
+  } finally {
+    engineTransitioning = false;
+    syncEngineButtons(false, null);
+  }
 }
 
 function quickStart(filename) {
@@ -960,6 +1057,7 @@ function applyPreset(name) {
     document.getElementById('chk-kvram').checked = false;
     document.getElementById('chk-ssd').checked = false;
   }
+  syncEngineButtons(lastServerRunning, lastServerConfig);
 }
 
 async function sendChat() {
@@ -1034,6 +1132,10 @@ refreshModels();
 loadRecommendations();
 pollTelemetry();
 setInterval(pollTelemetry, 1000);
+['sel-model','sel-ctx','sel-kv','inp-port','sel-draft','chk-deepseek','chk-ssd','chk-kvram'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', () => syncEngineButtons(lastServerRunning, lastServerConfig));
+});
 </script>
 </body>
 </html>

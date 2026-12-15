@@ -360,7 +360,36 @@ class EngineManager:
                     self.server_logs.append(line.rstrip())
 
         threading.Thread(target=_reader, daemon=True).start()
+        try:
+            (ROOT / "last_session.json").write_text(
+                json.dumps(self.server_config, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+        except Exception:
+            pass
         return {"started": True, "config": self.server_config}
+
+    def auto_start_last_model(self) -> None:
+        """Auto-connect / auto-boot last used model (or first local GGUF) on Desktop launch."""
+        if not find_exe(ROOT, "llama-server.exe"):
+            return
+        with self.lock:
+            if self._is_server_running_unlocked():
+                return
+        last_file = ROOT / "last_session.json"
+        if last_file.exists():
+            try:
+                cfg = json.loads(last_file.read_text(encoding="utf-8"))
+                if cfg.get("model") and (MODELS_DIR / cfg["model"]).exists():
+                    print(f"Auto-iniciando ultimo modelo: {cfg['model']}...")
+                    self.start_server(cfg)
+                    return
+            except Exception:
+                pass
+        local_models = self.list_local_models()
+        if local_models:
+            first = local_models[0]["filename"]
+            print(f"Auto-iniciando modelo local: {first}...")
+            self.start_server({"model": first, "ctx": 32768, "kv_quant": "q8_0", "deepseek_mode": True, "ssd_cache": True})
 
     def stop_server(self) -> dict[str, Any]:
         with self.lock:
@@ -792,6 +821,7 @@ def run_desktop(port: int = UI_PORT, no_browser: bool = False) -> None:
     print(f"  Desktop UI:      {url}")
     print(f"  Harness Status:  {url}/api/harness/status")
     print(f"  Pressione Ctrl+C para encerrar.\n")
+    threading.Thread(target=MANAGER.auto_start_last_model, daemon=True).start()
     if not no_browser:
         threading.Timer(0.6, _open_desktop_window, args=(url,)).start()
     try:

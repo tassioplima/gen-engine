@@ -19,4 +19,5 @@ venv/
 # Local machine-specific generated profiles/benchmarks (keep examples if needed)
 hardware_profile.json
 profiles.json
+last_session.json
 benchmarks/*.md
