@@ -18,7 +18,20 @@ Funciona com qualquer modelo **GGUF** — incluindo **Qwen 2.5 / Qwen 3**, **Dee
   - **Cache de prompt em SSD (`--cache-dir`)**: persiste o KV Cache de prompts longos em disco (`--slot-save-path`) para recarregar em segundos sem refazer o prefill.
   - **Speculative Decoding (`--draft`)**: acelera geração usando um modelo menor como rascunho.
 
-## Uso Rápido
+## Aplicação Desktop (Telemetria GPU/TPS + Hugging Face + Harness Ready)
+
+Dê duplo-clique em **`Launch-QwenEngine.bat`** ou rode:
+```powershell
+python cli.py desktop
+```
+Abre uma janela Desktop nativa (`http://127.0.0.1:7860`) com:
+- **Telemetria ao vivo (1s):** Decode TPS, Prefill TPS, gráfico sparkline em tempo real, VRAM usada/total, GPU Util %, Temperatura, Potência (W) e KV Cache %.
+- **Playground com Streaming SSE:** tokens em tempo real com **TTFT (ms)** e **TPS ao vivo** por resposta.
+- **Presets de 1 clique:** Máx Velocidade (`16k`/`q8_0`), Contexto 64k (`q4_0`), Extremo 128k RAM (`-nkvo`) e Modo Harness/Eval (`f16`).
+- **Hugging Face Explorer + Downloader integrado** (Qwen + DeepSeek + busca livre GGUF) e **Benchmark/Auto-Tuner** pela UI.
+- **Aba Harness Ready + `harness_client.py`:** API de controle (`/api/harness/status`, `/api/harness/start`, `/api/harness/export`) + cliente Python zero-dependência com `ensure_model()`, `switch_model()` (hot-swap) e `chat_stream()`.
+
+## Uso Rápido (CLI)
 
 ```powershell
 # 1. Diagnosticar hardware (GPU, VRAM, CPU, RAM)

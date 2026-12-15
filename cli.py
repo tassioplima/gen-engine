@@ -234,6 +234,11 @@ def main() -> None:
     p_serve.add_argument("--draft", default=None, help="Modelo draft opcional para Speculative Decoding")
     p_serve.set_defaults(func=cmd_serve)
 
+    p_desk = sub.add_parser("desktop", help="Abre a aplicacao Desktop com telemetria GPU/TPS e painel Harness")
+    p_desk.add_argument("--port", type=int, default=7860)
+    p_desk.add_argument("--no-browser", action="store_true")
+    p_desk.set_defaults(func=lambda a: __import__("desktop_app").run_desktop(port=a.port, no_browser=a.no_browser))
+
     args = parser.parse_args()
     args.func(args)
 

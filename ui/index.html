@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>qwen-engine — Desktop Control & TPS Telemetry</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #111827;
+    --panel2: #161f32;
+    --border: #1f2937;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .mono { font-family: "Cascadia Code", Consolas, "Courier New", monospace; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 22px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #0284c7, #10b981);
+    display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 16px;
+  }
+  .brand h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; }
+  .brand small { color: var(--muted); font-size: 12px; display: block; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: #1f2937; color: var(--muted); border: 1px solid var(--border);
+  }
+  .pill.ok { background: rgba(16,185,129,.15); color: #34d399; border-color: rgba(16,185,129,.35); }
+  .pill.warn { background: rgba(245,158,11,.15); color: #fbbf24; border-color: rgba(245,158,11,.35); }
+  .pill.err { background: rgba(239,68,68,.15); color: #f87171; border-color: rgba(239,68,68,.35); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+  .container { max-width: 1400px; margin: 0 auto; padding: 18px 22px 32px; }
+
+  /* Telemetry Strip */
+  .telemetry-grid {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  }
+  .metric-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+  .metric-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .metric-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .bar-bg { height: 6px; background: #1f2937; border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width .35s; }
+
+  /* Chart */
+  .chart-card { margin-bottom: 16px; padding: 12px 16px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  canvas { width: 100%; height: 95px; display: block; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .tab {
+    background: transparent; color: var(--muted); border: 1px solid transparent;
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+  }
+  .tab:hover { color: var(--text); background: var(--panel); }
+  .tab.active { background: var(--panel2); color: var(--accent); border-color: rgba(56,189,248,.35); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Layout helpers */
+  .grid-2 { display: grid; grid-template-columns: 1.05fr 1.25fr; gap: 16px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; flex: 1; min-width: 140px; }
+  label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  select, input[type="text"], input[type="number"], textarea {
+    background: #0d1320; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+  .btn {
+    border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+    transition: .15s;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+  .btn.primary:hover { background: #0369a1; }
+  .btn.success { background: #059669; border-color: #059669; color: #fff; }
+  .btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .btn.sm { padding: 5px 10px; font-size: 12px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+
+  .logs {
+    background: #070a10; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; height: 170px; overflow-y: auto; font-size: 12px; color: #93c5fd;
+    white-space: pre-wrap;
+  }
+  .chat-box {
+    background: #070a10; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; height: 260px; overflow-y: auto; margin-bottom: 10px;
+  }
+  .msg { margin-bottom: 10px; padding: 9px 12px; border-radius: 8px; }
+  .msg.user { background: #172554; margin-left: 40px; }
+  .msg.bot { background: #111827; border: 1px solid var(--border); margin-right: 20px; }
+  .msg-meta { font-size: 11px; color: var(--green); margin-top: 6px; }
+
+  pre.code {
+    background: #070a10; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; overflow-x: auto; font-size: 12px; color: #e2e8f0; margin-top: 6px;
+  }
+  .check-row { display: flex; gap: 16px; margin: 6px 0 12px; flex-wrap: wrap; }
+  .check-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); font-weight: 500; }
+  .dl-banner {
+    display: none; margin-bottom: 14px; border-color: rgba(56,189,248,.4); background: rgba(2,132,199,.12);
+  }
+  @media (max-width: 1050px) {
+    .telemetry-grid { grid-template-columns: repeat(2, 1fr); }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">Q</div>
+    <div>
+      <h1>qwen-engine <span style="color:var(--accent);font-weight:500;">Desktop</span></h1>
+      <small id="hw-subtitle">Detectando hardware...</small>
+    </div>
+  </div>
+  <div class="row">
+    <span id="backend-pill" class="pill"><span class="dot"></span>CUDA Backend</span>
+    <span id="server-pill" class="pill"><span class="dot"></span>Engine Offline</span>
+    <span id="harness-pill" class="pill"><span class="dot"></span>Harness: Offline</span>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Live Download Banner -->
+  <div id="dl-banner" class="card dl-banner">
+    <div class="row" style="justify-content:space-between;">
+      <div><strong id="dl-title">Baixando modelo...</strong> <span id="dl-stats" class="mono" style="color:var(--accent);margin-left:8px;"></span></div>
+      <span id="dl-pct" class="mono" style="font-weight:700;">0%</span>
+    </div>
+    <div class="bar-bg"><div id="dl-bar" class="bar-fill" style="width:0%"></div></div>
+  </div>
+
+  <!-- Live Telemetry Cards -->
+  <div class="telemetry-grid">
+    <div class="card">
+      <div class="metric-label">Decode TPS (Geração)</div>
+      <div id="m-decode" class="metric-val mono" style="color:var(--green);">0.0 <span style="font-size:13px;color:var(--muted);">tok/s</span></div>
+      <div id="m-tokens" class="metric-sub mono">0 tokens gerados</div>
+    </div>
+    <div class="card">
+      <div class="metric-label">Prefill TPS (Prompt)</div>
+      <div id="m-prefill" class="metric-val mono" style="color:var(--accent);">0.0 <span style="font-size:13px;color:var(--muted);">tok/s</span></div>
+      <div id="m-kv" class="metric-sub mono">KV Cache: 0%</div>
+    </div>
+    <div class="card">
+      <div class="metric-label">GPU VRAM (RTX)</div>
+      <div id="m-vram" class="metric-val mono">0.0 / 12.0 GB</div>
+      <div class="bar-bg"><div id="m-vram-bar" class="bar-fill" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="metric-label">GPU Util / Temp / Power</div>
+      <div id="m-gpu" class="metric-val mono">0% · 0°C</div>
+      <div id="m-power" class="metric-sub mono">0W / 220W</div>
+    </div>
+    <div class="card">
+      <div class="metric-label">RAM Sistema / Disco</div>
+      <div id="m-ram" class="metric-val mono">0 / 32 GB</div>
+      <div id="m-disk" class="metric-sub mono">Disco livre: 0 GB</div>
+    </div>
+  </div>
+
+  <!-- Live TPS Sparkline -->
+  <div class="card chart-card">
+    <div class="chart-head">
+      <span class="metric-label">Telemetria em Tempo Real — Decode TPS (Verde) &amp; GPU Util % (Azul)</span>
+      <span id="active-endpoint" class="mono" style="font-size:12px;color:var(--muted);">API: inativa</span>
+    </div>
+    <canvas id="tps-canvas" width="1200" height="95"></canvas>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('engine', this)">Engine &amp; Playground</button>
+    <button class="tab" onclick="switchTab('models', this)">Modelos &amp; Hugging Face</button>
+    <button class="tab" onclick="switchTab('bench', this)">Benchmark &amp; Auto-Tuner</button>
+    <button class="tab" onclick="switchTab('harness', this)">Harness Ready (API &amp; SDK)</button>
+  </div>
+
+  <!-- TAB 1: ENGINE & PLAYGROUND -->
+  <div id="tab-engine" class="tab-panel active">
+    <div class="grid-2">
+      <div class="card">
+        <h3 style="margin-bottom:12px;">Configuração da Engine</h3>
+        <div class="field">
+          <label>Modelo Local (.gguf em models/)</label>
+          <select id="sel-model"></select>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Contexto (--ctx)</label>
+            <select id="sel-ctx">
+              <option value="8192">8,192 (8k)</option>
+              <option value="16384" selected>16,384 (16k)</option>
+              <option value="32768">32,768 (32k)</option>
+              <option value="65536">65,536 (64k)</option>
+              <option value="131072">131,072 (128k)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>KV Cache Quant</label>
+            <select id="sel-kv">
+              <option value="f16">f16 (Máx precisão)</option>
+              <option value="q8_0" selected>q8_0 (2x menos VRAM — Recomendado)</option>
+              <option value="q4_0">q4_0 (4x menos VRAM — Contexto longo)</option>
+            </select>
+          </div>
+          <div class="field" style="max-width:110px;">
+            <label>Porta API</label>
+            <input id="inp-port" type="number" value="8080" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Draft Model (Speculative Decoding — opcional)</label>
+          <select id="sel-draft"><option value="">Nenhum</option></select>
+        </div>
+        <div class="check-row">
+          <label><input id="chk-ssd" type="checkbox" checked /> Cache de Prefill no SSD (./kv_cache)</label>
+          <label><input id="chk-kvram" type="checkbox" /> KV Cache na RAM (contextos gigantes sem OOM)</label>
+        </div>
+        <div class="row" style="margin-bottom:10px;">
+          <span style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700;">Presets 1-Clique:</span>
+          <button class="btn sm" onclick="applyPreset('fast')">⚡ Máx Velocidade</button>
+          <button class="btn sm" onclick="applyPreset('long')">📚 Contexto 64k</button>
+          <button class="btn sm" onclick="applyPreset('ram')">🧠 Extremo 128k RAM</button>
+          <button class="btn sm" onclick="applyPreset('eval')">🧪 Harness / Eval</button>
+        </div>
+        <div class="row" style="margin-bottom:14px;">
+          <button class="btn success" onclick="startEngine()">▶ Iniciar Engine</button>
+          <button class="btn danger" onclick="stopEngine()">■ Parar Engine</button>
+          <button class="btn" onclick="refreshModels()">↻ Atualizar Modelos</button>
+        </div>
+        <label style="display:block;margin-bottom:6px;">Logs do llama-server (ao vivo)</label>
+        <div id="server-logs" class="logs mono">Aguardando inicialização da engine...</div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <h3>Playground Rápido + Medidor de TPS</h3>
+          <span id="chat-last-tps" class="pill ok mono">TPS: --</span>
+        </div>
+        <div id="chat-box" class="chat-box">
+          <div class="msg bot">Inicie um modelo à esquerda e envie um prompt aqui para testar a velocidade real (TPS) na sua GPU.</div>
+        </div>
+        <div class="row">
+          <input id="chat-input" type="text" style="flex:1;" placeholder="Digite um prompt (ex: Escreva um quicksort otimizado em Rust)..." onkeydown="if(event.key==='Enter') sendChat()" />
+          <button id="btn-send" class="btn primary" onclick="sendChat()">Enviar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: MODELS & HUGGING FACE -->
+  <div id="tab-models" class="tab-panel">
+    <div class="card" style="margin-bottom:16px;">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+        <h3>Modelos Locais Instalados (<span class="mono">models/</span>)</h3>
+        <button class="btn sm" onclick="refreshModels()">↻ Atualizar</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Arquivo</th><th>Tamanho</th><th>Arch / Camadas</th><th>Encaixe Hardware</th><th>Benchmark</th><th>Ações</th></tr>
+        </thead>
+        <tbody id="tbl-local"></tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <h3 style="margin-bottom:10px;">Recomendados para seu Hardware (Qwen &amp; DeepSeek)</h3>
+      <table>
+        <thead>
+          <tr><th>Modelo</th><th>Repo Hugging Face</th><th>Quant / Tam.</th><th>Encaixe &amp; Est.</th><th>Ganho / Uso</th><th>Ação</th></tr>
+        </thead>
+        <tbody id="tbl-rec"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:10px;">Explorar Hugging Face Hub (Qualquer GGUF)</h3>
+      <div class="row" style="margin-bottom:12px;">
+        <input id="hf-query" type="text" style="flex:1;" value="qwen3" placeholder="Ex: qwen3, deepseek-r1, qwen2.5-coder, llama..." onkeydown="if(event.key==='Enter') searchHF()" />
+        <button class="btn primary" onclick="searchHF()">Buscar no HF</button>
+      </div>
+      <div id="hf-results"></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: BENCHMARK & AUTO-TUNER -->
+  <div id="tab-bench" class="tab-panel">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+        <div>
+          <h3>Auto-Tuner &amp; Benchmark Suite (llama-bench CUDA)</h3>
+          <small style="color:var(--muted);">Testa Flash Attention, KV Cache (f16/q8_0/q4_0), batch size e camadas GPU para achar o perfil mais rápido.</small>
+        </div>
+        <span id="bench-pill" class="pill">Idle</span>
+      </div>
+      <div class="row" style="margin-bottom:14px;">
+        <select id="bench-model" style="min-width:340px;"></select>
+        <label style="display:inline-flex;align-items:center;gap:6px;color:var(--text);">
+          <input id="bench-quick" type="checkbox" checked /> Modo Rápido (1 repetição)
+        </label>
+        <button id="btn-bench" class="btn primary" onclick="runBench()">⚡ Rodar Benchmark &amp; Salvar Perfil</button>
+      </div>
+      <div id="bench-output"></div>
+    </div>
+  </div>
+
+  <!-- TAB 4: HARNESS READY -->
+  <div id="tab-harness" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <h3 style="margin-bottom:10px;">Endpoints Prontos para o Harness</h3>
+        <p style="color:var(--muted);margin-bottom:12px;">Seu harness (evals, agentes, IDE ou scripts) pode consultar o status/telemetria e consumir a API OpenAI diretamente:</p>
+        <table>
+          <tbody>
+            <tr><td><strong>OpenAI Base URL</strong></td><td class="mono" id="h-base">http://127.0.0.1:8080/v1</td></tr>
+            <tr><td><strong>Chat Completions</strong></td><td class="mono" id="h-chat">http://127.0.0.1:8080/v1/chat/completions</td></tr>
+            <tr><td><strong>Harness Status / TPS JSON</strong></td><td class="mono">http://127.0.0.1:7860/api/harness/status</td></tr>
+            <tr><td><strong>Start/Switch Model (POST)</strong></td><td class="mono">http://127.0.0.1:7860/api/harness/start</td></tr>
+            <tr><td><strong>Prometheus Metrics</strong></td><td class="mono" id="h-metrics">http://127.0.0.1:8080/metrics</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:14px;">
+          <label>Status JSON ao vivo (/api/harness/status)</label>
+          <pre id="harness-json" class="code mono">{}</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:10px;">Snippets Prontos (1 Clique)</h3>
+        <div style="margin-bottom:14px;">
+          <div class="row" style="justify-content:space-between;">
+            <label>1. Python — usando nosso harness_client.py</label>
+            <button class="btn sm" onclick="copyCode('snip-hc')">Copiar</button>
+          </div>
+          <pre id="snip-hc" class="code mono">from harness_client import QwenHarnessClient
+
+client = QwenHarnessClient()
+client.wait_for_ready(timeout=60)
+res = client.chat("Resolva 2+2 e explique brevemente.")
+print(res["reply"], "| Decode TPS:", res["decode_tps"])
+print("Telemetria GPU:", client.get_status()["telemetry"])</pre>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <div class="row" style="justify-content:space-between;">
+            <label>2. lm-evaluation-harness (EleutherAI)</label>
+            <button class="btn sm" onclick="copyCode('snip-lmeval')">Copiar</button>
+          </div>
+          <pre id="snip-lmeval" class="code mono">lm_eval --model local-completions \
+  --model_args model=local,base_url=http://127.0.0.1:8080/v1/completions,num_concurrent=1,tokenized_requests=False \
+  --tasks gsm8k --limit 50</pre>
+        </div>
+
+        <div>
+          <div class="row" style="justify-content:space-between;">
+            <label>3. OpenAI SDK / Variáveis de Ambiente (PowerShell)</label>
+            <button class="btn sm" onclick="copyCode('snip-env')">Copiar</button>
+          </div>
+          <pre id="snip-env" class="code mono">$env:OPENAI_BASE_URL = "http://127.0.0.1:8080/v1"
+$env:OPENAI_API_KEY  = "local"</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const api = async (path, opts = {}) => {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Erro na requisicao');
+  return data;
+};
+
+function switchTab(id, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + id).classList.add('active');
+}
+
+function copyCode(id) {
+  navigator.clipboard.writeText(document.getElementById(id).textContent);
+}
+
+function drawChart(history) {
+  const canvas = document.getElementById('tps-canvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Subtle grid
+  ctx.strokeStyle = '#1f2937';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = (h / 4) * i;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  if (!history || history.length < 2) return;
+
+  const maxTps = Math.max(40, ...history.map(p => p.decode_tps || 0));
+  const stepX = w / Math.max(1, history.length - 1);
+
+  // GPU util % line (blue)
+  ctx.strokeStyle = 'rgba(56,189,248,0.65)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  history.forEach((p, i) => {
+    const x = i * stepX;
+    const y = h - ((p.gpu_util_pct || 0) / 100) * (h - 10) - 5;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Decode TPS line (green)
+  ctx.strokeStyle = '#10b981';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  history.forEach((p, i) => {
+    const x = i * stepX;
+    const y = h - ((p.decode_tps || 0) / maxTps) * (h - 10) - 5;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+async function pollTelemetry() {
+  try {
+    const d = await api('/api/telemetry');
+    const hw = d.hardware;
+    const gpu = hw.gpu;
+    document.getElementById('hw-subtitle').textContent =
+      (gpu ? `${gpu.name} (${(gpu.vram_total_mb/1024).toFixed(1)} GB VRAM)` : 'CPU Mode') +
+      ` · ${hw.cpu} (${hw.cpu_cores})`;
+
+    // Backend pill
+    const bp = document.getElementById('backend-pill');
+    bp.className = 'pill ' + (d.server.backend_installed ? 'ok' : 'warn');
+    bp.innerHTML = `<span class="dot"></span>${d.server.backend_installed ? 'CUDA 13.5 Pronto' : 'Backend Ausente'}`;
+
+    // Server pill
+    const sp = document.getElementById('server-pill');
+    sp.className = 'pill ' + (d.server.running ? 'ok' : '');
+    sp.innerHTML = `<span class="dot"></span>${d.server.running ? 'Rodando: ' + (d.server.config.model || '') : 'Engine Offline'}`;
+
+    document.getElementById('active-endpoint').textContent =
+      d.server.openai_base_url ? `API: ${d.server.openai_base_url}` : 'API: inativa';
+
+    // Metrics
+    document.getElementById('m-decode').innerHTML = `${d.tps.decode_tps.toFixed(1)} <span style="font-size:13px;color:var(--muted);">tok/s</span>`;
+    document.getElementById('m-tokens').textContent = `${d.tps.predicted_tokens_total} tokens gerados`;
+    document.getElementById('m-prefill').innerHTML = `${d.tps.prefill_tps.toFixed(1)} <span style="font-size:13px;color:var(--muted);">tok/s</span>`;
+    document.getElementById('m-kv').textContent = `KV Cache: ${(d.tps.kv_cache_usage_ratio * 100).toFixed(1)}%`;
+
+    if (gpu) {
+      const usedGb = (gpu.vram_used_mb / 1024).toFixed(2);
+      const totGb = (gpu.vram_total_mb / 1024).toFixed(1);
+      const pct = Math.min(100, (gpu.vram_used_mb / gpu.vram_total_mb) * 100);
+      document.getElementById('m-vram').textContent = `${usedGb} / ${totGb} GB`;
+      document.getElementById('m-vram-bar').style.width = `${pct.toFixed(1)}%`;
+      document.getElementById('m-gpu').textContent = `${gpu.gpu_util_pct}% · ${gpu.temp_c}°C`;
+      document.getElementById('m-power').textContent = `${gpu.power_draw_w}W / ${gpu.power_limit_w}W · ${gpu.clock_mhz} MHz`;
+    }
+    document.getElementById('m-ram').textContent = `${hw.ram_used_gb} / ${hw.ram_total_gb} GB`;
+    document.getElementById('m-disk').textContent = `Disco livre: ${hw.disk_free_gb} GB`;
+
+    // Logs
+    if (d.logs && d.logs.length) {
+      const el = document.getElementById('server-logs');
+      el.textContent = d.logs.join('\n');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    // Download banner
+    const dl = d.download;
+    const banner = document.getElementById('dl-banner');
+    if (dl.active || dl.error) {
+      banner.style.display = 'block';
+      document.getElementById('dl-title').textContent = dl.error
+        ? `Erro no download: ${dl.error}`
+        : `Baixando ${dl.repo} (${dl.filename})`;
+      document.getElementById('dl-stats').textContent = dl.error
+        ? ''
+        : `${dl.downloaded_gb} / ${dl.total_gb} GB · ${dl.speed_mb_s} MB/s`;
+      document.getElementById('dl-pct').textContent = `${dl.pct}%`;
+      document.getElementById('dl-bar').style.width = `${dl.pct}%`;
+    } else if (dl.done) {
+      banner.style.display = 'none';
+      dl.done = false;
+      refreshModels();
+    } else {
+      banner.style.display = 'none';
+    }
+
+    // Bench state
+    const b = d.bench;
+    const bPill = document.getElementById('bench-pill');
+    bPill.textContent = b.status.toUpperCase();
+    bPill.className = 'pill ' + (b.status === 'done' ? 'ok' : b.status === 'running' ? 'warn' : b.status === 'error' ? 'err' : '');
+    if (b.status === 'done' && b.result) {
+      renderBenchResult(b.result);
+    } else if (b.status === 'error') {
+      document.getElementById('bench-output').innerHTML = `<div class="pill err">${b.error}</div>`;
+    }
+
+    drawChart(d.history);
+
+    // Harness status
+    const hs = await api('/api/harness/status');
+    const hp = document.getElementById('harness-pill');
+    hp.className = 'pill ' + (hs.ready ? 'ok' : hs.running ? 'warn' : '');
+    hp.innerHTML = `<span class="dot"></span>Harness: ${hs.ready ? 'READY' : hs.running ? 'Carregando...' : 'Offline'}`;
+    document.getElementById('harness-json').textContent = JSON.stringify(hs, null, 2);
+  } catch (e) {}
+}
+
+async function refreshModels() {
+  const { models } = await api('/api/models');
+  const sel = document.getElementById('sel-model');
+  const bsel = document.getElementById('bench-model');
+  const dsel = document.getElementById('sel-draft');
+  const prev = sel.value;
+
+  sel.innerHTML = '';
+  bsel.innerHTML = '';
+  dsel.innerHTML = '<option value="">Nenhum</option>';
+
+  const tbody = document.getElementById('tbl-local');
+  if (!models.length) {
+    sel.innerHTML = '<option value="">Nenhum modelo em models/ — baixe na aba Modelos & HF</option>';
+    bsel.innerHTML = '<option value="">Nenhum modelo local</option>';
+    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">Nenhum modelo baixado ainda. Clique em "Baixar" nas recomendações abaixo.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = '';
+  for (const m of models) {
+    const opt = `<option value="${m.filename}">${m.filename} (${m.size_gb} GB)</option>`;
+    sel.innerHTML += opt;
+    bsel.innerHTML += opt;
+    dsel.innerHTML += opt;
+
+    const bm = m.best_metrics
+      ? `<span class="pill ok mono">tg ${m.best_metrics.tg128_tok_s} · pp ${m.best_metrics.pp512_tok_s} tok/s</span>`
+      : '<span class="pill">Não tunado</span>';
+    tbody.innerHTML += `<tr>
+      <td class="mono">${m.filename}</td>
+      <td class="mono">${m.size_gb} GB</td>
+      <td class="mono">${m.architecture} / ${m.layers || '?'}L</td>
+      <td>${m.fit.label}</td>
+      <td>${bm}</td>
+      <td class="row">
+        <button class="btn sm success" onclick="quickStart('${m.filename}')">▶ Rodar</button>
+        <button class="btn sm primary" onclick="quickBench('${m.filename}')">⚡ Bench</button>
+      </td>
+    </tr>`;
+  }
+  if (prev) sel.value = prev;
+}
+
+async function loadRecommendations() {
+  const { recommendations } = await api('/api/recommend');
+  const tbody = document.getElementById('tbl-rec');
+  tbody.innerHTML = '';
+  for (const r of recommendations) {
+    tbody.innerHTML += `<tr>
+      <td><strong>${r.id}</strong><br><small style="color:var(--green);">ROI ${r.roi_score}/10</small></td>
+      <td class="mono" style="font-size:12px;">${r.repo}</td>
+      <td class="mono">${r.preferred_quant}<br><small>~${r.approx_gb} GB</small></td>
+      <td>${r.fit.label}<br><small class="mono" style="color:var(--accent);">${r.fit.est_tok_s}</small></td>
+      <td style="max-width:300px;color:var(--muted);">${r.use_case}</td>
+      <td><button class="btn sm primary" onclick="pullModel('${r.id}')">⬇ Baixar</button></td>
+    </tr>`;
+  }
+}
+
+async function searchHF() {
+  const q = document.getElementById('hf-query').value.trim();
+  if (!q) return;
+  const out = document.getElementById('hf-results');
+  out.innerHTML = '<p style="color:var(--muted);">Buscando no Hugging Face Hub...</p>';
+  try {
+    const { repos } = await api('/api/hf/search?q=' + encodeURIComponent(q));
+    let html = '<table><thead><tr><th>Repositório</th><th>Downloads</th><th>Likes</th><th>Ação</th></tr></thead><tbody>';
+    for (const r of repos) {
+      html += `<tr>
+        <td class="mono">${r.repo}</td>
+        <td class="mono">${r.downloads.toLocaleString()}</td>
+        <td class="mono">${r.likes}</td>
+        <td class="row">
+          <button class="btn sm" onclick="inspectRepo('${r.repo}')">Ver .gguf</button>
+          <button class="btn sm primary" onclick="pullModel('${r.repo}')">⬇ Auto-Quant</button>
+        </td>
+      </tr>`;
+    }
+    html += '</tbody></table><div id="hf-files-box" style="margin-top:12px;"></div>';
+    out.innerHTML = html;
+  } catch (e) {
+    out.innerHTML = `<div class="pill err">${e.message}</div>`;
+  }
+}
+
+async function inspectRepo(repo) {
+  const box = document.getElementById('hf-files-box');
+  box.innerHTML = `<p style="color:var(--muted);">Listando arquivos GGUF de ${repo}...</p>`;
+  const { files } = await api('/api/hf/files?repo=' + encodeURIComponent(repo));
+  let html = `<h4 style="margin-bottom:8px;">Arquivos GGUF em <span class="mono">${repo}</span></h4><table><thead><tr><th>Arquivo</th><th>Tamanho</th><th>Encaixe GPU</th><th>Est. TPS</th><th></th></tr></thead><tbody>`;
+  for (const f of files) {
+    html += `<tr>
+      <td class="mono">${f.filename}</td>
+      <td class="mono">${f.size_gb} GB</td>
+      <td>${f.fit.label}</td>
+      <td class="mono" style="color:var(--accent);">${f.fit.est_tok_s}</td>
+      <td><button class="btn sm primary" onclick="pullModel('${repo}','${f.filename}')">⬇ Baixar</button></td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  box.innerHTML = html;
+}
+
+async function pullModel(repo, filename = null) {
+  try {
+    await api('/api/hf/pull', { method: 'POST', body: JSON.stringify({ repo, filename }) });
+  } catch (e) { alert(e.message); }
+}
+
+async function startEngine() {
+  const model = document.getElementById('sel-model').value;
+  if (!model) return alert('Selecione ou baixe um modelo primeiro.');
+  try {
+    await api('/api/server/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        model,
+        port: parseInt(document.getElementById('inp-port').value || '8080', 10),
+        ctx: parseInt(document.getElementById('sel-ctx').value, 10),
+        kv_quant: document.getElementById('sel-kv').value,
+        kv_ram: document.getElementById('chk-kvram').checked,
+        ssd_cache: document.getElementById('chk-ssd').checked,
+        draft: document.getElementById('sel-draft').value || null,
+      }),
+    });
+  } catch (e) { alert(e.message); }
+}
+
+async function stopEngine() {
+  await api('/api/server/stop', { method: 'POST', body: '{}' });
+}
+
+function quickStart(filename) {
+  document.getElementById('sel-model').value = filename;
+  switchTab('engine', document.querySelectorAll('.tab')[0]);
+  startEngine();
+}
+
+function quickBench(filename) {
+  document.getElementById('bench-model').value = filename;
+  switchTab('bench', document.querySelectorAll('.tab')[2]);
+  runBench();
+}
+
+async function runBench() {
+  const model = document.getElementById('bench-model').value;
+  if (!model) return alert('Selecione um modelo local para benchmark.');
+  const quick = document.getElementById('bench-quick').checked;
+  document.getElementById('bench-output').innerHTML = '<p style="color:var(--amber);">Executando llama-bench CUDA na sua RTX 4070 SUPER... isso pode levar 30-90s.</p>';
+  try {
+    await api('/api/bench/start', { method: 'POST', body: JSON.stringify({ model, quick }) });
+  } catch (e) { alert(e.message); }
+}
+
+function renderBenchResult(res) {
+  const rows = res.all_runs || [];
+  let html = `<p style="margin-bottom:10px;">Melhor perfil salvo em <span class="mono">profiles.json</span>: <strong style="color:var(--green);">Decode ${res.best_metrics.tg128_tok_s} tok/s</strong> · <strong style="color:var(--accent);">Prefill ${res.best_metrics.pp512_tok_s} tok/s</strong></p>`;
+  html += '<table><thead><tr><th>Config</th><th>ngl</th><th>Threads</th><th>FA</th><th>KV</th><th>Batch</th><th>Prefill (pp512)</th><th>Decode (tg128)</th><th>Score</th></tr></thead><tbody>';
+  rows.forEach((r, idx) => {
+    const hi = idx === 0 ? 'style="background:rgba(16,185,129,0.12);"' : '';
+    html += `<tr ${hi}>
+      <td class="mono">${r.config_name}${idx===0?' ★':''}</td>
+      <td class="mono">${r.ngl}</td><td class="mono">${r.threads}</td><td class="mono">${r.flash_attn}</td>
+      <td class="mono">${r.ctk}</td><td class="mono">${r.batch_size}/${r.ubatch_size}</td>
+      <td class="mono">${r.pp_tok_s} tok/s</td><td class="mono"><strong>${r.tg_tok_s} tok/s</strong></td>
+      <td class="mono">${r.score}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('bench-output').innerHTML = html;
+}
+
+function applyPreset(name) {
+  if (name === 'fast') {
+    document.getElementById('sel-ctx').value = '16384';
+    document.getElementById('sel-kv').value = 'q8_0';
+    document.getElementById('chk-kvram').checked = false;
+    document.getElementById('chk-ssd').checked = true;
+  } else if (name === 'long') {
+    document.getElementById('sel-ctx').value = '65536';
+    document.getElementById('sel-kv').value = 'q4_0';
+    document.getElementById('chk-kvram').checked = false;
+    document.getElementById('chk-ssd').checked = true;
+  } else if (name === 'ram') {
+    document.getElementById('sel-ctx').value = '131072';
+    document.getElementById('sel-kv').value = 'q4_0';
+    document.getElementById('chk-kvram').checked = true;
+    document.getElementById('chk-ssd').checked = true;
+  } else if (name === 'eval') {
+    document.getElementById('sel-ctx').value = '16384';
+    document.getElementById('sel-kv').value = 'f16';
+    document.getElementById('chk-kvram').checked = false;
+    document.getElementById('chk-ssd').checked = false;
+  }
+}
+
+async function sendChat() {
+  const inp = document.getElementById('chat-input');
+  const prompt = inp.value.trim();
+  if (!prompt) return;
+  const box = document.getElementById('chat-box');
+  box.innerHTML += `<div class="msg user">${prompt.replace(/</g,'&lt;')}</div>`;
+  inp.value = '';
+
+  const botDiv = document.createElement('div');
+  botDiv.className = 'msg bot';
+  const textSpan = document.createElement('div');
+  textSpan.style.whiteSpace = 'pre-wrap';
+  const metaDiv = document.createElement('div');
+  metaDiv.className = 'msg-meta mono';
+  metaDiv.textContent = 'Gerando...';
+  botDiv.appendChild(textSpan);
+  botDiv.appendChild(metaDiv);
+  box.appendChild(botDiv);
+  box.scrollTop = box.scrollHeight;
+
+  const btn = document.getElementById('btn-send');
+  btn.disabled = true; btn.textContent = '...';
+  try {
+    const resp = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, max_tokens: 512 }),
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.error || 'Erro no streaming');
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let lastTps = 0, lastTtft = 0, lastTok = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop();
+      for (const part of parts) {
+        if (!part.startsWith('data: ')) continue;
+        const ev = JSON.parse(part.slice(6));
+        if (ev.token) {
+          textSpan.textContent += ev.token;
+          lastTps = ev.tps; lastTtft = ev.ttft_ms; lastTok = ev.tokens;
+          metaDiv.textContent = `⚡ ${ev.tps} tok/s · TTFT ${ev.ttft_ms} ms · ${ev.tokens} tokens`;
+          document.getElementById('chat-last-tps').textContent = `TPS: ${ev.tps} tok/s`;
+          box.scrollTop = box.scrollHeight;
+        }
+        if (ev.done) {
+          metaDiv.textContent = `✓ ${lastTps} tok/s · TTFT ${lastTtft} ms · ${ev.tokens} tokens em ${ev.elapsed_s}s`;
+        }
+      }
+    }
+  } catch (e) {
+    textSpan.style.color = 'var(--red)';
+    textSpan.textContent = 'Erro: ' + e.message;
+    metaDiv.textContent = '';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Enviar';
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+refreshModels();
+loadRecommendations();
+pollTelemetry();
+setInterval(pollTelemetry, 1000);
+</script>
+</body>
+</html>
