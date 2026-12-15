@@ -2,8 +2,8 @@
 Zero external dependencies (pure Python stdlib).
 
 Example:
-    from harness_client import QwenHarnessClient
-    hc = QwenHarnessClient()
+    from harness_client import GenHarnessClient
+    hc = GenHarnessClient()
     hc.ensure_model("Qwen3-8B", ctx=16384, kv_quant="q8_0")
     res = hc.chat("Explique quicksort em 3 linhas.")
     print(res["reply"], f"| {res['decode_tps']} tok/s | TTFT {res['ttft_ms']}ms")
@@ -16,8 +16,8 @@ import urllib.request
 from typing import Any, Generator, Optional
 
 
-class QwenHarnessClient:
-    """High-fluidity client for controlling qwen-engine Desktop + consuming OpenAI API."""
+class GenHarnessClient:
+    """High-fluidity client for controlling gen-engine Desktop + consuming OpenAI API."""
 
     def __init__(
         self,
@@ -95,7 +95,7 @@ class QwenHarnessClient:
             except Exception:
                 pass
             time.sleep(poll_interval)
-        raise TimeoutError(f"qwen-engine nao ficou pronto em {timeout}s.")
+        raise TimeoutError(f"gen-engine nao ficou pronto em {timeout}s.")
 
     def stop(self) -> dict[str, Any]:
         return self._req_json(f"{self.control_url}/api/harness/stop", payload={}, timeout=10.0)
@@ -183,3 +183,8 @@ class QwenHarnessClient:
                         yield delta
                 except Exception:
                     continue
+
+
+# Backwards-compatible alias
+QwenHarnessClient = GenHarnessClient
+

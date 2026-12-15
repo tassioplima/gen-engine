@@ -1,4 +1,4 @@
-"""CLI entrypoint for qwen-engine (100% standalone, Hugging Face native, zero Ollama required)."""
+"""CLI entrypoint for gen-engine (100% standalone, Hugging Face native, zero Ollama required)."""
 from __future__ import annotations
 
 import argparse
@@ -6,18 +6,18 @@ import json
 import sys
 from pathlib import Path
 
-from qwen_engine.gguf_meta import read_gguf_metadata
-from qwen_engine.hardware import classify_model_fit, detect_system, save_hardware_profile
-from qwen_engine.hf_hub import (
+from gen_engine.gguf_meta import read_gguf_metadata
+from gen_engine.hardware import classify_model_fit, detect_system, save_hardware_profile
+from gen_engine.hf_hub import (
     CURATED_CATALOG,
     download_gguf,
     get_recommendations,
     list_repo_ggufs,
     search_gguf_repos,
 )
-from qwen_engine.runtime import find_exe, install_llama_cpp_cuda
-from qwen_engine.server import serve_model
-from qwen_engine.tuner import tune_model
+from gen_engine.runtime import find_exe, install_llama_cpp_cuda
+from gen_engine.server import serve_model
+from gen_engine.tuner import tune_model
 
 ROOT = Path(__file__).resolve().parent
 MODELS_DIR = ROOT / "models"
@@ -45,7 +45,7 @@ def _resolve_local_model(query: str) -> Path:
 def cmd_hw(args) -> None:
     prof = detect_system(ROOT)
     save_hardware_profile(ROOT / "hardware_profile.json", prof)
-    print("\n=== Diagnostico de Hardware (qwen-engine) ===")
+    print("\n=== Diagnostico de Hardware (gen-engine) ===")
     print(f"OS:   {prof.os_name} ({prof.arch})")
     print(f"CPU:  {prof.cpu.name} ({prof.cpu.physical_cores}C fisicos / {prof.cpu.logical_cores}T logicos)")
     print(f"RAM:  {prof.ram_total_gb} GB total | {prof.ram_free_gb} GB disponivel")
@@ -72,7 +72,7 @@ def cmd_setup(args) -> None:
 def cmd_recommend(args) -> None:
     prof = detect_system(ROOT)
     recs = get_recommendations(prof)
-    print("\n=== Melhores Modelos Qwen no Hugging Face para o SEU Hardware ===")
+    print("\n=== Melhores Modelos GGUF no Hugging Face para o SEU Hardware ===")
     if prof.gpu:
         print(f"Alvo: {prof.gpu.name} ({prof.gpu.vram_total_gb} GB VRAM) + {prof.cpu.name} + {prof.ram_total_gb} GB RAM\n")
     for idx, r in enumerate(recs, 1):
@@ -188,7 +188,7 @@ def cmd_serve(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        prog="qwen-engine",
+        prog="gen-engine",
         description="Engine local de alta velocidade adaptada ao seu hardware (100% sem Ollama, integrada ao Hugging Face).",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)

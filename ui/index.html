@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>qwen-engine — Desktop Control & TPS Telemetry</title>
+<title>gen-engine — Desktop Control & TPS Telemetry</title>
 <style>
   :root {
     --bg: #0b0f17;
@@ -140,9 +140,9 @@
 <body>
 <header>
   <div class="brand">
-    <div class="logo">Q</div>
+    <div class="logo">G</div>
     <div>
-      <h1>qwen-engine <span style="color:var(--accent);font-weight:500;">Desktop</span></h1>
+      <h1>gen-engine <span style="color:var(--accent);font-weight:500;">Desktop</span></h1>
       <small id="hw-subtitle">Detectando hardware...</small>
     </div>
   </div>
@@ -366,9 +366,9 @@
             <label>1. Python — usando nosso harness_client.py</label>
             <button class="btn sm" onclick="copyCode('snip-hc')">Copiar</button>
           </div>
-          <pre id="snip-hc" class="code mono">from harness_client import QwenHarnessClient
+          <pre id="snip-hc" class="code mono">from harness_client import GenHarnessClient
 
-client = QwenHarnessClient()
+client = GenHarnessClient()
 client.wait_for_ready(timeout=60)
 res = client.chat("Resolva 2+2 e explique brevemente.")
 print(res["reply"], "| Decode TPS:", res["decode_tps"])

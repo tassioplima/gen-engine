@@ -111,7 +111,7 @@ def serve_model(
         kv_quant=kv_quant,
         cache_dir=cache_dir,
     )
-    print(f"\nIniciando qwen-engine server em http://{host}:{port}")
+    print(f"\nIniciando gen-engine server em http://{host}:{port}")
     print(f"  API OpenAI: http://{host}:{port}/v1/chat/completions")
     print(f"  Web UI:     http://{host}:{port}/")
     print(f"  Comando:    {' '.join(cmd)}\n")

@@ -26,14 +26,14 @@ def find_exe(root: Path, name: str) -> Optional[Path]:
 
 
 def _http_get_json(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": "qwen-engine/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "gen-engine/0.1"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
 def _download_file(url: str, dest: Path, label: str = "") -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    req = urllib.request.Request(url, headers={"User-Agent": "qwen-engine/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "gen-engine/0.1"})
     with urllib.request.urlopen(req, timeout=120) as resp:
         total = int(resp.headers.get("Content-Length", "0") or 0)
         downloaded = 0

@@ -1,4 +1,4 @@
-# qwen-engine
+# gen-engine
 
 Engine local de inferência LLM **100% independente do Ollama**, adaptada automaticamente ao seu hardware (NVIDIA CUDA + CPU), integrada nativamente ao **Hugging Face Hub**, com **auto-tuning**, **benchmarks** e **servidor API compatível com OpenAI**.
 
@@ -20,7 +20,7 @@ Funciona com qualquer modelo **GGUF** — incluindo **Qwen 2.5 / Qwen 3**, **Dee
 
 ## Aplicação Desktop (Telemetria GPU/TPS + Hugging Face + Harness Ready)
 
-Dê duplo-clique em **`Launch-QwenEngine.bat`** ou rode:
+Dê duplo-clique em **`Launch-GenEngine.bat`** ou rode:
 ```powershell
 python cli.py desktop
 ```

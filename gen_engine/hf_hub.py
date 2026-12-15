@@ -92,7 +92,7 @@ CURATED_CATALOG = [
 
 
 def _hf_headers() -> dict[str, str]:
-    headers = {"User-Agent": "qwen-engine/0.1"}
+    headers = {"User-Agent": "gen-engine/0.1"}
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"

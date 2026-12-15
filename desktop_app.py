@@ -1,4 +1,4 @@
-"""Standalone Desktop App backend for qwen-engine:
+"""Standalone Desktop App backend for gen-engine:
 - Live GPU + RAM + llama-server TPS telemetry
 - Model selector (local GGUFs + Hugging Face search/recommendations/downloads)
 - Interactive Benchmark & Auto-Tuner runner
@@ -23,9 +23,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Optional
 
-from qwen_engine.gguf_meta import read_gguf_metadata
-from qwen_engine.hardware import classify_model_fit, detect_gpu, detect_system
-from qwen_engine.hf_hub import (
+from gen_engine.gguf_meta import read_gguf_metadata
+from gen_engine.hardware import classify_model_fit, detect_gpu, detect_system
+from gen_engine.hf_hub import (
     CURATED_CATALOG,
     HF_BASE,
     _hf_headers,
@@ -34,9 +34,9 @@ from qwen_engine.hf_hub import (
     pick_best_quant,
     search_gguf_repos,
 )
-from qwen_engine.runtime import find_exe, install_llama_cpp_cuda
-from qwen_engine.server import build_server_command, load_profile
-from qwen_engine.tuner import tune_model
+from gen_engine.runtime import find_exe, install_llama_cpp_cuda
+from gen_engine.server import build_server_command, load_profile
+from gen_engine.tuner import tune_model
 
 ROOT = Path(__file__).resolve().parent
 MODELS_DIR = ROOT / "models"
@@ -617,7 +617,7 @@ class DesktopRequestHandler(BaseHTTPRequestHandler):
                         "openai_env": {"OPENAI_BASE_URL": base, "OPENAI_API_KEY": "local", "OPENAI_MODEL": model},
                         "lm_eval_cmd": f'lm_eval --model local-completions --model_args model={model},base_url={base}/completions,num_concurrent=1,tokenized_requests=False --tasks gsm8k --limit 50',
                         "continue_json": {
-                            "title": f"qwen-engine ({model})",
+                            "title": f"gen-engine ({model})",
                             "provider": "openai",
                             "model": model,
                             "apiBase": base,
@@ -781,7 +781,7 @@ def _open_desktop_window(url: str) -> None:
 def run_desktop(port: int = UI_PORT, no_browser: bool = False) -> None:
     server = ThreadingHTTPServer(("127.0.0.1", port), DesktopRequestHandler)
     url = f"http://127.0.0.1:{port}"
-    print(f"\n=== qwen-engine Desktop App ===")
+    print(f"\n=== gen-engine Desktop App ===")
     print(f"  Desktop UI:      {url}")
     print(f"  Harness Status:  {url}/api/harness/status")
     print(f"  Pressione Ctrl+C para encerrar.\n")
