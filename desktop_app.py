@@ -293,6 +293,8 @@ class EngineManager:
         kv_quant = params.get("kv_quant") or "q8_0"
         kv_ram = bool(params.get("kv_ram", False))
         use_ssd_cache = bool(params.get("ssd_cache", True))
+        deepseek_mode = bool(params.get("deepseek_mode", True))
+        alias = params.get("alias") or ("deepseek-reasoner" if deepseek_mode else None)
         cache_dir = (ROOT / "kv_cache") if use_ssd_cache else None
         draft_name = params.get("draft")
         draft_path = (MODELS_DIR / draft_name) if draft_name else None
@@ -310,6 +312,8 @@ class EngineManager:
             kv_ram=kv_ram,
             kv_quant=kv_quant,
             cache_dir=cache_dir,
+            deepseek_mode=deepseek_mode,
+            alias=alias,
         )
 
         with self.lock:
@@ -328,6 +332,8 @@ class EngineManager:
             }
             self.server_config = {
                 "model": model_path.name,
+                "alias": alias,
+                "deepseek_mode": deepseek_mode,
                 "host": host,
                 "port": port,
                 "ctx": ctx,

@@ -292,15 +292,17 @@
           <select id="sel-draft"><option value="">Nenhum</option></select>
         </div>
         <div class="check-row">
+          <label><input id="chk-deepseek" type="checkbox" checked /> Modo DeepSeek Harness (<code>reasoning_content</code> + alias <code>deepseek-reasoner</code>)</label>
           <label><input id="chk-ssd" type="checkbox" checked /> Cache de Prefill no SSD (./kv_cache)</label>
           <label><input id="chk-kvram" type="checkbox" /> KV Cache na RAM (contextos gigantes sem OOM)</label>
         </div>
         <div class="row" style="margin-bottom:10px;">
           <span style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700;">Presets 1-Clique:</span>
+          <button class="btn sm" onclick="applyPreset('deepseek')">🐋 DeepSeek Harness</button>
           <button class="btn sm" onclick="applyPreset('fast')">⚡ Máx Velocidade</button>
           <button class="btn sm" onclick="applyPreset('long')">📚 Contexto 64k</button>
           <button class="btn sm" onclick="applyPreset('ram')">🧠 Extremo 128k RAM</button>
-          <button class="btn sm" onclick="applyPreset('eval')">🧪 Harness / Eval</button>
+          <button class="btn sm" onclick="applyPreset('eval')">🧪 Eval f16</button>
         </div>
         <div class="row" style="margin-bottom:14px;">
           <button class="btn success" onclick="startEngine()">▶ Iniciar Engine</button>
@@ -432,11 +434,16 @@ print("Telemetria GPU:", client.get_status()["telemetry"])</pre>
 
         <div>
           <div class="row" style="justify-content:space-between;">
-            <label>3. OpenAI SDK / Variáveis de Ambiente (PowerShell)</label>
+            <label>3. DeepSeek Harness / OpenAI SDK (PowerShell — 1 linha)</label>
             <button class="btn sm" onclick="copyCode('snip-env')">Copiar</button>
           </div>
-          <pre id="snip-env" class="code mono">$env:OPENAI_BASE_URL = "http://127.0.0.1:8080/v1"
-$env:OPENAI_API_KEY  = "local"</pre>
+          <pre id="snip-env" class="code mono">. .\use-deepseek-harness.ps1
+# Ou manual:
+$env:DEEPSEEK_BASE_URL = "http://127.0.0.1:8080/v1"
+$env:DEEPSEEK_API_KEY  = "local"
+$env:DEEPSEEK_MODEL    = "deepseek-reasoner"
+$env:OPENAI_BASE_URL   = "http://127.0.0.1:8080/v1"
+$env:OPENAI_API_KEY    = "local"</pre>
         </div>
       </div>
     </div>
@@ -874,6 +881,7 @@ async function startEngine() {
         kv_quant: document.getElementById('sel-kv').value,
         kv_ram: document.getElementById('chk-kvram').checked,
         ssd_cache: document.getElementById('chk-ssd').checked,
+        deepseek_mode: document.getElementById('chk-deepseek').checked,
         draft: document.getElementById('sel-draft').value || null,
       }),
     });
@@ -925,7 +933,13 @@ function renderBenchResult(res) {
 }
 
 function applyPreset(name) {
-  if (name === 'fast') {
+  if (name === 'deepseek') {
+    document.getElementById('sel-ctx').value = '32768';
+    document.getElementById('sel-kv').value = 'q8_0';
+    document.getElementById('chk-deepseek').checked = true;
+    document.getElementById('chk-kvram').checked = false;
+    document.getElementById('chk-ssd').checked = true;
+  } else if (name === 'fast') {
     document.getElementById('sel-ctx').value = '16384';
     document.getElementById('sel-kv').value = 'q8_0';
     document.getElementById('chk-kvram').checked = false;

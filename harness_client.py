@@ -50,6 +50,8 @@ class GenHarnessClient:
         kv_quant: str = "q8_0",
         kv_ram: bool = False,
         ssd_cache: bool = True,
+        deepseek_mode: bool = True,
+        alias: str = "deepseek-reasoner",
         port: int = 8080,
         draft: Optional[str] = None,
         wait_timeout: float = 90.0,
@@ -64,12 +66,31 @@ class GenHarnessClient:
                 "kv_quant": kv_quant,
                 "kv_ram": kv_ram,
                 "ssd_cache": ssd_cache,
+                "deepseek_mode": deepseek_mode,
+                "alias": alias,
                 "port": port,
                 "draft": draft,
             },
             timeout=15.0,
         )
         return self.wait_for_ready(timeout=wait_timeout)
+
+    def start_deepseek_harness(
+        self,
+        model: str = "DeepSeek",
+        ctx: int = 32768,
+        kv_quant: str = "q8_0",
+        port: int = 8080,
+    ) -> dict[str, Any]:
+        """1-line boot for DeepSeek-compatible harnesses (exposes `reasoning_content` + `deepseek-reasoner` alias)."""
+        return self.ensure_model(
+            model,
+            ctx=ctx,
+            kv_quant=kv_quant,
+            deepseek_mode=True,
+            alias="deepseek-reasoner",
+            port=port,
+        )
 
     def ensure_model(self, model: str, **kwargs: Any) -> dict[str, Any]:
         """Ensure `model` is loaded and ready; no-op if already active."""

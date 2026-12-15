@@ -41,6 +41,8 @@ def build_server_command(
     kv_ram: bool = False,
     kv_quant: Optional[str] = None,
     cache_dir: Optional[Path] = None,
+    deepseek_mode: bool = False,
+    alias: Optional[str] = None,
 ) -> list[str]:
     server_exe = find_exe(root, "llama-server.exe")
     if not server_exe:
@@ -82,6 +84,11 @@ def build_server_command(
     if cache_dir:
         cache_dir.mkdir(parents=True, exist_ok=True)
         cmd.extend(["--slot-save-path", str(cache_dir)])
+    if deepseek_mode:
+        # Expose <think> blocks as OpenAI/DeepSeek `reasoning_content` field + standard alias
+        cmd.extend(["--reasoning-format", "deepseek", "--alias", alias or "deepseek-reasoner"])
+    elif alias:
+        cmd.extend(["--alias", alias])
     if draft_model:
         cmd.extend(["-md", str(draft_model), "-ngld", "999"])
     return cmd
@@ -98,6 +105,8 @@ def serve_model(
     kv_ram: bool = False,
     kv_quant: Optional[str] = None,
     cache_dir: Optional[Path] = None,
+    deepseek_mode: bool = False,
+    alias: Optional[str] = None,
 ) -> int:
     cmd = build_server_command(
         root,
@@ -110,6 +119,8 @@ def serve_model(
         kv_ram=kv_ram,
         kv_quant=kv_quant,
         cache_dir=cache_dir,
+        deepseek_mode=deepseek_mode,
+        alias=alias,
     )
     print(f"\nIniciando gen-engine server em http://{host}:{port}")
     print(f"  API OpenAI: http://{host}:{port}/v1/chat/completions")
