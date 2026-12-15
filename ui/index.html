@@ -311,6 +311,53 @@
           <button id="btn-stop" class="btn danger" onclick="stopEngine()" disabled>■ Parar Engine</button>
           <button class="btn" onclick="refreshModels()">↻ Atualizar Modelos</button>
         </div>
+
+        <!-- Dynamic Harness Connection Card -->
+        <div id="harness-quick-card" style="background:#0a101d;border:1px solid rgba(56,189,248,.3);border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <strong style="font-size:13px;color:var(--accent);">🔌 Dados para Colocar no Harness / Settings → Models</strong>
+            <span id="hq-badge" class="pill mono">Atualiza automático</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
+            <div>
+              <span style="color:var(--muted);">Base URL:</span>
+              <div class="row" style="gap:6px;margin-top:2px;">
+                <code id="hq-url" class="mono" style="color:#34d399;">http://127.0.0.1:8080/v1</code>
+                <button class="btn sm" onclick="copyText('hq-url')">Copiar</button>
+              </div>
+            </div>
+            <div>
+              <span style="color:var(--muted);">API Key:</span>
+              <div class="row" style="gap:6px;margin-top:2px;">
+                <code id="hq-key" class="mono" style="color:#e5e7eb;">local</code>
+                <button class="btn sm" onclick="copyText('hq-key')">Copiar</button>
+              </div>
+            </div>
+            <div>
+              <span style="color:var(--muted);">Model ID:</span>
+              <div class="row" style="gap:6px;margin-top:2px;">
+                <code id="hq-model-id" class="mono" style="color:#fbbf24;">deepseek-reasoner</code>
+                <button class="btn sm" onclick="copyText('hq-model-id')">Copiar</button>
+              </div>
+            </div>
+            <div>
+              <span style="color:var(--muted);">Display Name sugerido:</span>
+              <div class="row" style="gap:6px;margin-top:2px;">
+                <code id="hq-display" class="mono" style="color:#e5e7eb;">gen-engine local</code>
+                <button class="btn sm" onclick="copyText('hq-display')">Copiar</button>
+              </div>
+            </div>
+            <div>
+              <span style="color:var(--muted);">Context Window / Max Output:</span>
+              <div class="mono" id="hq-ctx" style="margin-top:2px;color:#93c5fd;">32K (32768) · Output: 8K (8192)</div>
+            </div>
+            <div>
+              <span style="color:var(--muted);">Input Types / Reasoning:</span>
+              <div class="mono" id="hq-inputs" style="margin-top:2px;color:#e5e7eb;">Somente Text (Image: OFF)</div>
+            </div>
+          </div>
+        </div>
+
         <label style="display:block;margin-bottom:6px;">Logs do llama-server (ao vivo)</label>
         <div id="server-logs" class="logs mono">Aguardando inicialização da engine...</div>
       </div>
@@ -472,6 +519,46 @@ function switchTab(id, el) {
 
 function copyCode(id) {
   navigator.clipboard.writeText(document.getElementById(id).textContent);
+}
+
+function copyText(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  navigator.clipboard.writeText(el.textContent.trim());
+}
+
+function updateHarnessQuickCard(cfg, running) {
+  const f = cfg && cfg.model ? cfg : getFormConfig();
+  const host = f.host || '127.0.0.1';
+  const port = f.port || 8080;
+  const ctx = Number(f.ctx || 16384);
+  const maxOut = Math.min(16384, Math.max(2048, Math.floor(ctx / 4)));
+  const ctxK = Math.round(ctx / 1024) + 'K';
+  const outK = Math.round(maxOut / 1024) + 'K';
+  const modelFile = f.model || '';
+  const deepseekMode = Boolean(f.deepseek_mode);
+  const modelId = deepseekMode ? (f.alias || 'deepseek-reasoner') : (modelFile || 'local');
+
+  // Friendly display name from GGUF filename
+  let shortName = modelFile.split('__').pop().replace(/\.gguf$/i, '') || 'Modelo Local';
+  const isVision = /(-vl\b|vision|llava|pixtral|internvl)/i.test(modelFile);
+
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  set('hq-url', `http://${host}:${port}/v1`);
+  set('hq-key', 'local');
+  set('hq-model-id', modelId);
+  set('hq-display', `${shortName} (gen-engine)`);
+  set('hq-ctx', `${ctxK} (${ctx}) · Max Output: ${outK} (${maxOut})`);
+  set(
+    'hq-inputs',
+    (isVision ? 'Text + Image (requer mmproj)' : 'Somente Text (Image: OFF)') +
+    (deepseekMode ? ' · Reasoning: ON' : ' · Reasoning: OFF')
+  );
+  const badge = document.getElementById('hq-badge');
+  if (badge) {
+    badge.className = 'pill mono ' + (running ? 'ok' : 'warn');
+    badge.textContent = running ? 'Pronto p/ conectar' : 'Inicie a engine';
+  }
 }
 
 // --- Automotive TPS Tachometer with smooth spring-damped needle ---
@@ -708,6 +795,7 @@ async function pollTelemetry() {
       syncedInitialConfig = true;
     }
     syncEngineButtons(d.server.running, d.server.config);
+    updateHarnessQuickCard(d.server.running ? d.server.config : null, d.server.running);
 
     document.getElementById('active-endpoint').textContent =
       d.server.openai_base_url ? `API: ${d.server.openai_base_url}` : 'API: inativa';
@@ -1058,6 +1146,7 @@ function applyPreset(name) {
     document.getElementById('chk-ssd').checked = false;
   }
   syncEngineButtons(lastServerRunning, lastServerConfig);
+  updateHarnessQuickCard(null, lastServerRunning);
 }
 
 async function sendChat() {
@@ -1134,7 +1223,10 @@ pollTelemetry();
 setInterval(pollTelemetry, 1000);
 ['sel-model','sel-ctx','sel-kv','inp-port','sel-draft','chk-deepseek','chk-ssd','chk-kvram'].forEach(id => {
   const el = document.getElementById(id);
-  if (el) el.addEventListener('change', () => syncEngineButtons(lastServerRunning, lastServerConfig));
+  if (el) el.addEventListener('change', () => {
+    syncEngineButtons(lastServerRunning, lastServerConfig);
+    updateHarnessQuickCard(null, lastServerRunning);
+  });
 });
 </script>
 </body>
