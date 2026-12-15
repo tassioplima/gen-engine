@@ -415,22 +415,50 @@
 
   <!-- TAB 3: BENCHMARK & AUTO-TUNER -->
   <div id="tab-bench" class="tab-panel">
-    <div class="card">
+    <div class="card" style="margin-bottom:16px;">
       <div class="row" style="justify-content:space-between;margin-bottom:12px;">
         <div>
-          <h3>Auto-Tuner &amp; Benchmark Suite (llama-bench CUDA)</h3>
-          <small style="color:var(--muted);">Testa Flash Attention, KV Cache (f16/q8_0/q4_0), batch size e camadas GPU para achar o perfil mais rápido.</small>
+          <h3>🏆 Ranking de Benchmarks — Todos os Modelos Instalados</h3>
+          <small style="color:var(--muted);">Comparativo salvo em <span class="mono">profiles.json</span> ordenado por velocidade real de geração (Decode TPS) na sua GPU.</small>
         </div>
-        <span id="bench-pill" class="pill">Idle</span>
+        <div class="row">
+          <span id="bench-pill" class="pill">Idle</span>
+          <button class="btn sm" onclick="loadLeaderboard()">↻ Atualizar Ranking</button>
+        </div>
       </div>
+
       <div class="row" style="margin-bottom:14px;">
-        <select id="bench-model" style="min-width:340px;"></select>
+        <button id="btn-bench-all" class="btn success" onclick="runBenchAll()">🔥 Benchmark em TODOS os Modelos</button>
+        <select id="bench-model" style="min-width:290px;"></select>
         <label style="display:inline-flex;align-items:center;gap:6px;color:var(--text);">
-          <input id="bench-quick" type="checkbox" checked /> Modo Rápido (1 repetição)
+          <input id="bench-quick" type="checkbox" checked /> Modo Rápido (1 rep)
         </label>
-        <button id="btn-bench" class="btn primary" onclick="runBench()">⚡ Rodar Benchmark &amp; Salvar Perfil</button>
+        <button id="btn-bench" class="btn primary" onclick="runBench()">⚡ Testar Selecionado</button>
       </div>
-      <div id="bench-output"></div>
+
+      <div id="bench-progress-box" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);color:#fbbf24;" class="mono"></div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Modelo Instalado</th>
+            <th>Tam. / Arch</th>
+            <th>Decode (tg128)</th>
+            <th>Prefill (pp512)</th>
+            <th>Melhor Config</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-leaderboard">
+          <tr><td colspan="7" style="color:var(--muted);">Carregando ranking...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:10px;">Detalhes das Configurações Testadas</h3>
+      <div id="bench-output" style="color:var(--muted);">Clique em <strong>Detalhes</strong> em qualquer modelo do ranking acima ou rode um novo benchmark para ver a tabela completa (Flash Attention, KV f16/q8_0/q4_0, batch).</div>
     </div>
   </div>
 
@@ -849,13 +877,30 @@ async function pollTelemetry() {
     // Bench state
     const b = d.bench;
     const bPill = document.getElementById('bench-pill');
-    bPill.textContent = b.status.toUpperCase();
+    const bProg = document.getElementById('bench-progress-box');
+    bPill.textContent = b.status === 'running' && b.progress ? `RUNNING (${b.progress})` : b.status.toUpperCase();
     bPill.className = 'pill ' + (b.status === 'done' ? 'ok' : b.status === 'running' ? 'warn' : b.status === 'error' ? 'err' : '');
-    if (b.status === 'done' && b.result) {
-      renderBenchResult(b.result);
-    } else if (b.status === 'error') {
-      document.getElementById('bench-output').innerHTML = `<div class="pill err">${b.error}</div>`;
+    if (b.status === 'running') {
+      if (bProg) {
+        bProg.style.display = 'block';
+        bProg.textContent = `⏳ Rodando llama-bench CUDA ${b.progress ? '[' + b.progress + '] ' : ''}em ${b.model}...`;
+      }
+      if (window._lastBenchProg !== b.progress) {
+        window._lastBenchProg = b.progress;
+        loadLeaderboard();
+      }
+    } else {
+      if (bProg) bProg.style.display = 'none';
+      if (b.status === 'done' && window._lastBenchState !== 'done') {
+        window._lastBenchState = 'done';
+        loadLeaderboard();
+        refreshModels();
+        if (b.result) renderBenchResult(b.result);
+      } else if (b.status === 'error') {
+        document.getElementById('bench-output').innerHTML = `<div class="pill err">${b.error}</div>`;
+      }
     }
+    if (b.status === 'running') window._lastBenchState = 'running';
 
     drawChart(d.history);
     updateTachTarget(d.server.running ? d.tps.decode_tps : 0, gpu ? gpu.gpu_util_pct : 0);
@@ -1089,6 +1134,78 @@ function quickBench(filename) {
   runBench();
 }
 
+let leaderboardCache = [];
+
+async function loadLeaderboard() {
+  try {
+    const { leaderboard } = await api('/api/bench/leaderboard');
+    leaderboardCache = leaderboard || [];
+    const tbody = document.getElementById('tbl-leaderboard');
+    if (!tbody) return;
+    if (!leaderboardCache.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);">Nenhum modelo instalado em models/. Baixe modelos na aba <strong>Modelos &amp; Hugging Face</strong>.</td></tr>';
+      return;
+    }
+    const maxTg = Math.max(10, ...leaderboardCache.map(r => r.tg128_tok_s || 0));
+    tbody.innerHTML = '';
+    leaderboardCache.forEach((r, idx) => {
+      const rank = r.tested ? (idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx+1}`) : '—';
+      const pct = r.tested ? Math.min(100, (r.tg128_tok_s / maxTg) * 100).toFixed(0) : 0;
+      const shortName = r.filename.split('__').pop();
+      const cfg = r.best_config
+        ? `<span class="mono" style="font-size:12px;">FA:${r.best_config.flash_attn?'ON':'OFF'} · KV:${r.best_config.cache_type_k} · ngl:${r.best_config.ngl}</span>`
+        : '<span class="pill">Pendente</span>';
+      const decodeCell = r.tested
+        ? `<div class="mono" style="font-weight:700;color:var(--green);">${r.tg128_tok_s} tok/s</div><div class="bar-bg" style="margin-top:4px;"><div class="bar-fill" style="width:${pct}%"></div></div>`
+        : '<span style="color:var(--muted);">Não testado</span>';
+      const prefillCell = r.tested
+        ? `<span class="mono" style="color:var(--accent);font-weight:600;">${r.pp512_tok_s} tok/s</span>`
+        : '—';
+      tbody.innerHTML += `<tr>
+        <td class="mono" style="font-weight:700;">${rank}</td>
+        <td><strong class="mono" style="font-size:12px;">${shortName}</strong><br><small style="color:var(--muted);">${r.fit_label}${r.tuned_at ? ' · ' + r.tuned_at.replace('T',' ') : ''}</small></td>
+        <td class="mono">${r.size_gb} GB<br><small style="color:var(--muted);">${r.architecture} / ${r.layers||'?'}L</small></td>
+        <td style="min-width:150px;">${decodeCell}</td>
+        <td>${prefillCell}</td>
+        <td>${cfg}</td>
+        <td class="row">
+          ${r.tested ? `<button class="btn sm" onclick="showLeaderboardDetails(${idx})">Detalhes</button>` : ''}
+          <button class="btn sm primary" onclick="quickBench('${r.filename}')">⚡ Testar</button>
+          <button class="btn sm success" onclick="quickStart('${r.filename}')">▶ Rodar</button>
+        </td>
+      </tr>`;
+    });
+    // Auto-show details of #1 tested model if output is still default
+    const firstTested = leaderboardCache.find(r => r.tested && r.all_runs && r.all_runs.length);
+    if (firstTested && !window._benchDetailsShown) {
+      window._benchDetailsShown = true;
+      renderBenchResult({
+        model_file: firstTested.filename,
+        best_metrics: { tg128_tok_s: firstTested.tg128_tok_s, pp512_tok_s: firstTested.pp512_tok_s },
+        all_runs: firstTested.all_runs,
+      });
+    }
+  } catch (e) {}
+}
+
+function showLeaderboardDetails(idx) {
+  const r = leaderboardCache[idx];
+  if (!r || !r.all_runs) return;
+  renderBenchResult({
+    model_file: r.filename,
+    best_metrics: { tg128_tok_s: r.tg128_tok_s, pp512_tok_s: r.pp512_tok_s },
+    all_runs: r.all_runs,
+  });
+}
+
+async function runBenchAll() {
+  const quick = document.getElementById('bench-quick').checked;
+  document.getElementById('bench-output').innerHTML = '<p style="color:var(--amber);">Iniciando bateria de benchmarks em TODOS os modelos instalados na sua RTX 4070 SUPER...</p>';
+  try {
+    await api('/api/bench/all', { method: 'POST', body: JSON.stringify({ quick }) });
+  } catch (e) { alert(e.message); }
+}
+
 async function runBench() {
   const model = document.getElementById('bench-model').value;
   if (!model) return alert('Selecione um modelo local para benchmark.');
@@ -1219,6 +1336,7 @@ async function sendChat() {
 
 refreshModels();
 loadRecommendations();
+loadLeaderboard();
 pollTelemetry();
 setInterval(pollTelemetry, 1000);
 ['sel-model','sel-ctx','sel-kv','inp-port','sel-draft','chk-deepseek','chk-ssd','chk-kvram'].forEach(id => {

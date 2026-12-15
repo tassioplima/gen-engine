@@ -127,6 +127,9 @@ class EngineManager:
             "active": False,
             "model": "",
             "status": "idle",
+            "progress": "",
+            "current_index": 0,
+            "total_models": 0,
             "result": None,
             "error": None,
         }
@@ -500,6 +503,94 @@ class EngineManager:
         threading.Thread(target=_worker, daemon=True).start()
         return {"started": True, "repo": repo_id}
 
+    def get_bench_leaderboard(self) -> list[dict[str, Any]]:
+        """Return all installed local models merged with saved benchmark results, sorted by Decode TPS."""
+        local = self.list_local_models()
+        profiles: dict[str, Any] = {}
+        pf = ROOT / "profiles.json"
+        if pf.exists():
+            try:
+                profiles = json.loads(pf.read_text(encoding="utf-8"))
+            except Exception:
+                profiles = {}
+
+        rows = []
+        for m in local:
+            prof = profiles.get(m["filename"])
+            bm = prof.get("best_metrics") if prof else None
+            bc = prof.get("best_config") if prof else None
+            rows.append(
+                {
+                    "filename": m["filename"],
+                    "size_gb": m["size_gb"],
+                    "architecture": m["architecture"],
+                    "layers": m["layers"],
+                    "fit_label": m["fit"]["label"],
+                    "tested": prof is not None,
+                    "tuned_at": prof.get("tuned_at") if prof else None,
+                    "tg128_tok_s": bm.get("tg128_tok_s", 0.0) if bm else 0.0,
+                    "pp512_tok_s": bm.get("pp512_tok_s", 0.0) if bm else 0.0,
+                    "score": bm.get("score", 0.0) if bm else 0.0,
+                    "best_config": bc,
+                    "all_runs": prof.get("all_runs", []) if prof else [],
+                }
+            )
+        rows.sort(key=lambda r: (r["tested"], r["tg128_tok_s"]), reverse=True)
+        return rows
+
+    def start_benchmark_all(self, quick: bool = True) -> dict[str, Any]:
+        """Sequentially benchmark & auto-tune ALL installed GGUF models in models/."""
+        MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        ggufs = sorted(MODELS_DIR.glob("*.gguf"))
+        if not ggufs:
+            raise FileNotFoundError(f"Nenhum modelo .gguf instalado em {MODELS_DIR}.")
+        with self.lock:
+            if self.bench_state["active"]:
+                raise RuntimeError("Ja existe um benchmark em andamento.")
+            self.bench_state = {
+                "active": True,
+                "model": ggufs[0].name,
+                "status": "running",
+                "progress": f"0/{len(ggufs)}",
+                "current_index": 0,
+                "total_models": len(ggufs),
+                "result": None,
+                "error": None,
+            }
+
+        def _worker() -> None:
+            last_res = None
+            try:
+                self.stop_server()
+                for idx, path in enumerate(ggufs, 1):
+                    with self.lock:
+                        self.bench_state.update(
+                            {
+                                "model": path.name,
+                                "progress": f"{idx}/{len(ggufs)}",
+                                "current_index": idx,
+                                "total_models": len(ggufs),
+                            }
+                        )
+                    last_res = tune_model(ROOT, path, self.sys_prof, quick=quick)
+                with self.lock:
+                    self.bench_state = {
+                        "active": False,
+                        "model": f"Todos ({len(ggufs)} modelos)",
+                        "status": "done",
+                        "progress": f"{len(ggufs)}/{len(ggufs)}",
+                        "current_index": len(ggufs),
+                        "total_models": len(ggufs),
+                        "result": last_res,
+                        "error": None,
+                    }
+            except Exception as exc:
+                with self.lock:
+                    self.bench_state.update({"active": False, "status": "error", "error": str(exc)})
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"started": True, "total_models": len(ggufs)}
+
     def start_benchmark(self, model_name: str, quick: bool = False) -> dict[str, Any]:
         model_path = MODELS_DIR / model_name
         if not model_path.exists():
@@ -630,6 +721,9 @@ class DesktopRequestHandler(BaseHTTPRequestHandler):
             if path == "/api/models":
                 self._send_json({"models": MANAGER.list_local_models()})
                 return
+            if path == "/api/bench/leaderboard":
+                self._send_json({"leaderboard": MANAGER.get_bench_leaderboard()})
+                return
             if path == "/api/recommend":
                 self._send_json({"recommendations": get_recommendations(MANAGER.sys_prof)})
                 return
@@ -688,6 +782,9 @@ class DesktopRequestHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/bench/start":
                 self._send_json(MANAGER.start_benchmark(body["model"], quick=bool(body.get("quick", False))))
+                return
+            if path == "/api/bench/all":
+                self._send_json(MANAGER.start_benchmark_all(quick=bool(body.get("quick", True))))
                 return
             if path == "/api/setup":
                 info = install_llama_cpp_cuda(ROOT, force=bool(body.get("force", False)))
