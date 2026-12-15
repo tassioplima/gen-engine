@@ -64,10 +64,38 @@
   .bar-bg { height: 6px; background: #1f2937; border-radius: 99px; overflow: hidden; margin-top: 8px; }
   .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width .35s; }
 
-  /* Chart */
-  .chart-card { margin-bottom: 16px; padding: 12px 16px; }
+  /* Cockpit: Tachometer + Chart */
+  .cockpit-grid {
+    display: grid; grid-template-columns: 340px 1fr; gap: 14px; margin-bottom: 16px;
+  }
+  .tach-card {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 60%, #151e30 0%, #0d1320 72%);
+    position: relative; padding: 12px 14px;
+  }
+  .tach-header {
+    width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;
+  }
+  .gear-badge {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.9px; padding: 3px 9px;
+    border-radius: 6px; background: #1f2937; color: var(--muted); border: 1px solid var(--border);
+  }
+  .gear-badge.cruise { color: #38bdf8; border-color: rgba(56,189,248,.45); background: rgba(56,189,248,.12); }
+  .gear-badge.sport { color: #34d399; border-color: rgba(16,185,129,.45); background: rgba(16,185,129,.12); }
+  .gear-badge.turbo { color: #fbbf24; border-color: rgba(245,158,11,.5); background: rgba(245,158,11,.15); }
+  .gear-badge.redline { color: #f87171; border-color: rgba(239,68,68,.6); background: rgba(239,68,68,.18); box-shadow: 0 0 12px rgba(239,68,68,.35); }
+  .throttle-wrap { width: 100%; margin-top: 4px; }
+  .throttle-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .throttle-bar { height: 7px; background: #1a2234; border-radius: 99px; overflow: hidden; }
+  .throttle-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #38bdf8 0%, #10b981 45%, #f59e0b 78%, #ef4444 100%);
+    transition: width .2s ease-out;
+  }
+  .chart-card { padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; }
   .chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  canvas { width: 100%; height: 95px; display: block; }
+  #tps-canvas { width: 100%; height: 155px; display: block; }
+  #tach-canvas { width: 290px; height: 185px; display: block; }
 
   /* Tabs */
   .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
@@ -133,6 +161,7 @@
   }
   @media (max-width: 1050px) {
     .telemetry-grid { grid-template-columns: repeat(2, 1fr); }
+    .cockpit-grid { grid-template-columns: 1fr; }
     .grid-2 { grid-template-columns: 1fr; }
   }
 </style>
@@ -192,13 +221,29 @@
     </div>
   </div>
 
-  <!-- Live TPS Sparkline -->
-  <div class="card chart-card">
-    <div class="chart-head">
-      <span class="metric-label">Telemetria em Tempo Real — Decode TPS (Verde) &amp; GPU Util % (Azul)</span>
-      <span id="active-endpoint" class="mono" style="font-size:12px;color:var(--muted);">API: inativa</span>
+  <!-- Cockpit: Automotive TPS Tachometer + Live Sparkline -->
+  <div class="cockpit-grid">
+    <div class="card tach-card">
+      <div class="tach-header">
+        <span class="metric-label">TPS Tachometer</span>
+        <span id="gear-badge" class="gear-badge mono">IDLE</span>
+      </div>
+      <canvas id="tach-canvas" width="320" height="205"></canvas>
+      <div class="throttle-wrap">
+        <div class="throttle-label mono">
+          <span>ACELERADOR (GPU LOAD)</span>
+          <span id="throttle-pct">0% · PEAK 0.0 tok/s</span>
+        </div>
+        <div class="throttle-bar"><div id="throttle-fill" class="throttle-fill"></div></div>
+      </div>
     </div>
-    <canvas id="tps-canvas" width="1200" height="95"></canvas>
+    <div class="card chart-card">
+      <div class="chart-head">
+        <span class="metric-label">Telemetria em Tempo Real — Decode TPS (Verde) &amp; GPU Util % (Azul)</span>
+        <span id="active-endpoint" class="mono" style="font-size:12px;color:var(--muted);">API: inativa</span>
+      </div>
+      <canvas id="tps-canvas" width="900" height="155"></canvas>
+    </div>
   </div>
 
   <!-- Tabs -->
@@ -420,6 +465,160 @@ function copyCode(id) {
   navigator.clipboard.writeText(document.getElementById(id).textContent);
 }
 
+// --- Automotive TPS Tachometer with smooth spring-damped needle ---
+let tachTargetTps = 0;
+let tachDisplayTps = 0;
+let tachPeakTps = 0;
+let tachGpuUtil = 0;
+
+function updateTachTarget(tps, gpuUtil) {
+  if (typeof tps === 'number' && !isNaN(tps)) {
+    tachTargetTps = Math.max(0, tps);
+    if (tachTargetTps > tachPeakTps) tachPeakTps = tachTargetTps;
+  }
+  if (typeof gpuUtil === 'number' && !isNaN(gpuUtil)) {
+    tachGpuUtil = Math.max(0, Math.min(100, gpuUtil));
+  }
+  const fill = document.getElementById('throttle-fill');
+  const lbl = document.getElementById('throttle-pct');
+  if (fill) fill.style.width = `${tachGpuUtil}%`;
+  if (lbl) lbl.textContent = `${tachGpuUtil}% · PEAK ${tachPeakTps.toFixed(1)} tok/s`;
+
+  const badge = document.getElementById('gear-badge');
+  if (badge) {
+    if (tachTargetTps <= 0.5) { badge.textContent = 'IDLE'; badge.className = 'gear-badge mono'; }
+    else if (tachTargetTps < 40) { badge.textContent = 'CRUISE'; badge.className = 'gear-badge mono cruise'; }
+    else if (tachTargetTps < 95) { badge.textContent = 'SPORT'; badge.className = 'gear-badge mono sport'; }
+    else if (tachTargetTps < 150) { badge.textContent = 'TURBO'; badge.className = 'gear-badge mono turbo'; }
+    else { badge.textContent = 'REDLINE'; badge.className = 'gear-badge mono redline'; }
+  }
+}
+
+function renderTachometer() {
+  // Smooth spring-like needle response (60fps)
+  tachDisplayTps += (tachTargetTps - tachDisplayTps) * 0.16;
+  if (Math.abs(tachTargetTps - tachDisplayTps) < 0.05) tachDisplayTps = tachTargetTps;
+
+  const canvas = document.getElementById('tach-canvas');
+  if (!canvas) return requestAnimationFrame(renderTachometer);
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const cx = w / 2, cy = h * 0.72;
+  const r = 112;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Auto-scale max dial (200 tok/s default, scales up if > 190)
+  const maxDial = tachPeakTps > 190 ? Math.ceil(tachPeakTps / 50) * 50 : 200;
+  const startAng = Math.PI * 0.80; // ~144 deg
+  const endAng = Math.PI * 2.20;   // ~396 deg (252 deg sweep)
+  const sweep = endAng - startAng;
+
+  // Base dark track
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#1b2436';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, startAng, endAng);
+  ctx.stroke();
+
+  // Colored RPM zones (subtle background)
+  const zones = [
+    [0.00, 0.25, 'rgba(56,189,248,0.28)'],
+    [0.25, 0.55, 'rgba(16,185,129,0.28)'],
+    [0.55, 0.78, 'rgba(245,158,11,0.32)'],
+    [0.78, 1.00, 'rgba(239,68,68,0.42)'],
+  ];
+  for (const [a, b, col] of zones) {
+    ctx.strokeStyle = col;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, startAng + sweep * a, startAng + sweep * b);
+    ctx.stroke();
+  }
+
+  // Active glowing arc up to current TPS
+  const ratio = Math.max(0, Math.min(1, tachDisplayTps / maxDial));
+  if (ratio > 0.002) {
+    const grad = ctx.createLinearGradient(cx - r, cy, cx + r, cy);
+    grad.addColorStop(0.0, '#38bdf8');
+    grad.addColorStop(0.45, '#10b981');
+    grad.addColorStop(0.75, '#f59e0b');
+    grad.addColorStop(1.0, '#ef4444');
+    ctx.save();
+    ctx.shadowColor = ratio > 0.78 ? '#ef4444' : ratio > 0.55 ? '#f59e0b' : '#10b981';
+    ctx.shadowBlur = 14;
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, startAng, startAng + sweep * ratio);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Tick marks & numbers
+  const majorTicks = 8;
+  ctx.font = '600 11px Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i <= majorTicks * 2; i++) {
+    const frac = i / (majorTicks * 2);
+    const ang = startAng + sweep * frac;
+    const isMajor = i % 2 === 0;
+    const inner = r - (isMajor ? 20 : 14);
+    const outer = r - 7;
+    ctx.strokeStyle = frac >= 0.78 ? '#ef4444' : (isMajor ? '#cbd5e1' : '#475569');
+    ctx.lineWidth = isMajor ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner);
+    ctx.lineTo(cx + Math.cos(ang) * outer, cy + Math.sin(ang) * outer);
+    ctx.stroke();
+
+    if (isMajor) {
+      const val = Math.round(maxDial * frac);
+      const tx = cx + Math.cos(ang) * (r - 33);
+      const ty = cy + Math.sin(ang) * (r - 33);
+      ctx.fillStyle = frac >= 0.78 ? '#f87171' : '#94a3b8';
+      ctx.fillText(String(val), tx, ty);
+    }
+  }
+
+  // Needle
+  const needleAng = startAng + sweep * ratio;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(needleAng);
+  ctx.shadowColor = '#ef4444';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath();
+  ctx.moveTo(-14, -3.5);
+  ctx.lineTo(r - 16, 0);
+  ctx.lineTo(-14, 3.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Center hub
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Digital TPS readout
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 30px Consolas, monospace';
+  ctx.fillText(tachDisplayTps.toFixed(1), cx, cy + 36);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 11px sans-serif';
+  ctx.fillText('TOKENS / SEGUNDO', cx, cy + 56);
+
+  requestAnimationFrame(renderTachometer);
+}
+requestAnimationFrame(renderTachometer);
+
 function drawChart(history) {
   const canvas = document.getElementById('tps-canvas');
   const ctx = canvas.getContext('2d');
@@ -541,6 +740,7 @@ async function pollTelemetry() {
     }
 
     drawChart(d.history);
+    updateTachTarget(d.server.running ? d.tps.decode_tps : 0, gpu ? gpu.gpu_util_pct : 0);
 
     // Harness status
     const hs = await api('/api/harness/status');
@@ -796,6 +996,7 @@ async function sendChat() {
         if (ev.token) {
           textSpan.textContent += ev.token;
           lastTps = ev.tps; lastTtft = ev.ttft_ms; lastTok = ev.tokens;
+          updateTachTarget(ev.tps, Math.max(tachGpuUtil, 85));
           metaDiv.textContent = `⚡ ${ev.tps} tok/s · TTFT ${ev.ttft_ms} ms · ${ev.tokens} tokens`;
           document.getElementById('chat-last-tps').textContent = `TPS: ${ev.tps} tok/s`;
           box.scrollTop = box.scrollHeight;
